@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🦞 Lobster Catch</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:-apple-system,"Segoe UI",sans-serif;background:#dff1f8;color:#0a2230;min-height:100vh;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;user-select:none;-webkit-tap-highlight-color:transparent;}
+  h1{font-size:24px;font-weight:700;margin-bottom:2px;text-align:center;}
+  .sub{font-size:13px;color:#37536b;margin-bottom:14px;text-align:center;}
+  .gw{width:100%;max-width:360px;}
+  .hud{display:flex;justify-content:space-between;align-items:center;margin:0 2px 8px;font-size:15px;color:#37536b;}
+  .hud b{color:#0a2230;font-weight:700;font-size:17px;}
+  #gc{width:100%;height:auto;display:block;border-radius:14px;touch-action:none;cursor:pointer;border:1px solid #b6d6e4;}
+  .tip{font-size:12px;color:#5a7689;text-align:center;margin-top:10px;line-height:1.7;}
+  .lb{margin-top:14px;background:#fff;border:1px solid #d7e6ee;border-radius:12px;padding:12px 14px;}
+  .lb-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:14px;font-weight:600;}
+  .lb-h input{width:120px;height:32px;font-size:13px;padding:0 8px;border:1px solid #cdddE6;border-radius:8px;}
+  .lb ol{margin:0;padding:0;list-style:none;}
+  .lb li{display:flex;justify-content:space-between;padding:6px 0;font-size:14px;color:#37536b;border-top:1px solid #eef4f7;}
+  .lb li:first-child{border-top:none;}
+  .lb li.hot{color:#0a2230;font-weight:700;}
+  .rk{width:24px;color:#8aa3b3;}.nm{flex:1;}
+  .empty{font-size:12px;color:#8aa3b3;padding:6px 0;}
+  .foot{font-size:11px;color:#8aa3b3;margin-top:16px;text-align:center;}
+</style>
+</head>
+<body>
+  <h1>🦞 Lobster Catch</h1>
+  <p class="sub">Catch 💵💎, grab power-ups, dodge 💣</p>
+  <div class="gw">
+    <div class="hud">
+      <span>Score <b id="score">0</b></span>
+      <span>Level <b id="level">1</b></span>
+      <span id="lives">❤️❤️❤️</span>
+    </div>
+    <canvas id="gc" width="360" height="500" role="img" aria-label="Lobster catching game"></canvas>
+    <p class="tip">📱 Drag · 💻 ← → to move · 💵+10 💎+30 🌟x2 🛡️shield 🧲magnet · avoid 💣<br>(tap to start / restart)</p>
+    <div class="lb">
+      <div class="lb-h"><span>🏆 Leaderboard</span><input id="pname" maxlength="10" placeholder="Your name"></div>
+      <ol id="lblist"></ol>
+    </div>
+  </div>
+  <p class="foot">Made with Claude Code · Catch the wins, dodge the risks</p>
+<script>
+(function(){
+  var cv=document.getElementById('gc'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height;
+  var scoreEl=document.getElementById('score'),lvEl=document.getElementById('level'),livesEl=document.getElementById('lives');
+  var nameInp=document.getElementById('pname'),lbList=document.getElementById('lblist');
+  function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){return null;}}
+  var lb=[];try{lb=JSON.parse(ls('lobsterLBsite')||'[]');}catch(e){lb=[];}
+  nameInp.value=ls('lobsterNameSite')||'';
+  nameInp.addEventListener('input',function(){ls('lobsterNameSite',nameInp.value);});
+  var PY=H-56,R=42;
+  var state='ready',score=0,lives=3,level=1,px=W/2,items=[],spawnT=0,spawnGap=48,fall=2.3,flash=0,flashC='226,75,74',pop=[],mult=1,multT=0,magT=0,shield=false,bubbles=[];
+  for(var b=0;b<16;b++)bubbles.push({x:Math.random()*W,y:Math.random()*H,r:3+Math.random()*5,sp:0.3+Math.random()*0.8});
+  function reset(){score=0;lives=3;level=1;px=W/2;items=[];spawnT=0;spawnGap=48;fall=2.3;pop=[];mult=1;multT=0;magT=0;shield=false;state='playing';}
+  function spawn(){
+    var r=Math.random(),o={x:30+Math.random()*(W-60),y:-24,sp:fall+Math.random()*1.2};
+    if(r<0.48){o.emoji='💵';o.type='money';o.val=10;}
+    else if(r<0.60){o.emoji='💎';o.type='gem';o.val=30;}
+    else if(r<0.67){o.emoji='🌟';o.type='star';o.val=0;}
+    else if(r<0.73){o.emoji='🛡️';o.type='shield';o.val=0;}
+    else if(r<0.79){o.emoji='🧲';o.type='magnet';o.val=0;}
+    else{o.emoji='💣';o.type='bomb';o.val=0;}
+    items.push(o);
+  }
+  function good(t){return t==='money'||t==='gem'||t==='star'||t==='shield'||t==='magnet';}
+  function update(){
+    spawnT++;level=Math.floor(score/150)+1;
+    if(spawnT>=spawnGap){spawnT=0;spawn();if(spawnGap>14)spawnGap-=0.45;fall+=0.013;}
+    if(multT>0){multT--;if(multT===0)mult=1;}
+    if(magT>0)magT--;
+    for(var i=items.length-1;i>=0;i--){
+      var it=items[i];
+      if(magT>0&&good(it.type)){it.x+=(px-it.x)*0.13;if(it.y>H*0.4)it.y+=1.4;}
+      it.y+=it.sp;
+      if(it.y>PY-22&&it.y<PY+34&&Math.abs(it.x-px)<38){
+        if(it.type==='bomb'){
+          if(shield){shield=false;flash=14;flashC='53,135,222';pop.push({x:it.x,y:it.y,txt:'Blocked!',life:30,c:'#1565c0'});}
+          else{lives--;flash=14;flashC='226,75,74';if(lives<=0)gameOver();}
+        }
+        else if(it.type==='star'){mult=2;multT=360;pop.push({x:it.x,y:it.y,txt:'2x!',life:32,c:'#b5760a'});}
+        else if(it.type==='shield'){shield=true;pop.push({x:it.x,y:it.y,txt:'Shield!',life:30,c:'#1565c0'});}
+        else if(it.type==='magnet'){magT=360;pop.push({x:it.x,y:it.y,txt:'Magnet!',life:30,c:'#5a4ac0'});}
+        else{var g=it.val*mult;score+=g;pop.push({x:it.x,y:it.y,txt:'+'+g,life:26,c:'#0f7a4f'});}
+        items.splice(i,1);continue;
+      }
+      if(it.y>H+24)items.splice(i,1);
+    }
+    for(var j=pop.length-1;j>=0;j--){pop[j].y-=1.1;pop[j].life--;if(pop[j].life<=0)pop.splice(j,1);}
+    for(var k=0;k<bubbles.length;k++){var bb=bubbles[k];bb.y-=bb.sp;if(bb.y<-8){bb.y=H+8;bb.x=Math.random()*W;}}
+    if(flash>0)flash--;
+  }
+  function gameOver(){
+    state='over';var nm=(nameInp.value||'Player').slice(0,10);
+    if(score>0){lb.push({n:nm,s:score,t:Date.now()});lb.sort(function(a,b){return b.s-a.s;});lb=lb.slice(0,5);ls('lobsterLBsite',JSON.stringify(lb));renderLB(Date.now());}
+  }
+  function renderLB(hot){
+    if(!lb.length){lbList.innerHTML='<div class="empty">No scores yet — be the first!</div>';return;}
+    var med=['🥇','🥈','🥉','4','5'],html='';
+    for(var i=0;i<lb.length;i++){var h=hot&&lb[i].t===hot?' class="hot"':'';html+='<li'+h+'><span class="rk">'+med[i]+'</span><span class="nm">'+esc(lb[i].n)+'</span><span>'+lb[i].s+'</span></li>';}
+    lbList.innerHTML=html;
+  }
+  function esc(s){return String(s).replace(/[<>&]/g,function(c){return{'<':'&lt;','>':'&gt;','&':'&amp;'}[c];});}
+  function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+  function draw(){
+    ctx.fillStyle='#bfe6f5';rr(0,0,W,H,14);ctx.fill();
+    ctx.fillStyle='#ecd9a6';ctx.fillRect(0,H-30,W,30);
+    ctx.fillStyle='rgba(255,255,255,0.55)';
+    for(var k=0;k<bubbles.length;k++){ctx.beginPath();ctx.arc(bubbles[k].x,bubbles[k].y,bubbles[k].r,0,7);ctx.fill();}
+    if(multT>0){ctx.fillStyle='rgba(255,196,77,'+(0.12+0.06*Math.sin(multT/4))+')';ctx.fillRect(0,0,W,H);}
+    if(flash>0){ctx.fillStyle='rgba('+flashC+','+(flash/26)+')';ctx.fillRect(0,0,W,H);}
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='36px serif';
+    for(var i=0;i<items.length;i++)ctx.fillText(items[i].emoji,items[i].x,items[i].y);
+    if(shield){ctx.beginPath();ctx.arc(px,PY,R-6,0,7);ctx.strokeStyle='rgba(21,101,192,'+(0.7+0.3*Math.sin(Date.now()/160))+')';ctx.lineWidth=4;ctx.stroke();}
+    ctx.font='46px serif';ctx.fillText('🦞',px,PY);
+    for(var j=0;j<pop.length;j++){ctx.globalAlpha=Math.min(1,pop[j].life/24);ctx.fillStyle=pop[j].c;ctx.font='bold 18px sans-serif';ctx.fillText(pop[j].txt,pop[j].x,pop[j].y);}
+    ctx.globalAlpha=1;ctx.textAlign='center';var by=22;
+    if(multT>0){ctx.fillStyle='#b5760a';ctx.font='bold 17px sans-serif';ctx.fillText('🌟 2x',W/2,by);ctx.fillStyle='rgba(181,118,10,0.25)';ctx.fillRect(W/2-55,by+12,110,5);ctx.fillStyle='#b5760a';ctx.fillRect(W/2-55,by+12,110*(multT/360),5);by+=30;}
+    if(magT>0){ctx.fillStyle='#5a4ac0';ctx.font='bold 17px sans-serif';ctx.fillText('🧲 Magnet',W/2,by);ctx.fillStyle='rgba(90,74,192,0.25)';ctx.fillRect(W/2-55,by+12,110,5);ctx.fillStyle='#5a4ac0';ctx.fillRect(W/2-55,by+12,110*(magT/360),5);}
+    if(state!=='playing'){
+      ctx.fillStyle='rgba(255,255,255,0.78)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#0a2230';ctx.textAlign='center';ctx.font='bold 27px sans-serif';
+      if(state==='ready'){ctx.fillText('🦞 Lobster Catch',W/2,H/2-30);ctx.font='16px sans-serif';ctx.fillStyle='#37536b';ctx.fillText('Tap to start',W/2,H/2+14);}
+      else{ctx.fillText('Game Over',W/2,H/2-48);ctx.font='bold 22px sans-serif';ctx.fillStyle='#0f7a4f';ctx.fillText('Score '+score+'  ·  Lv '+level,W/2,H/2-6);ctx.font='15px sans-serif';ctx.fillStyle='#37536b';ctx.fillText('Tap to play again',W/2,H/2+32);}
+    }
+    scoreEl.textContent=score;lvEl.textContent=level;livesEl.textContent=(lives>0?'❤️'.repeat(lives):'💀')+(shield?' 🛡️':'');
+  }
+  function loop(){if(state==='playing')update();draw();requestAnimationFrame(loop);}
+  function move(cx){var r=cv.getBoundingClientRect();px=Math.max(R*0.6,Math.min(W-R*0.6,(cx-r.left)/r.width*W));}
+  cv.addEventListener('pointermove',function(e){if(state==='playing')move(e.clientX);});
+  cv.addEventListener('pointerdown',function(e){if(state!=='playing')reset();else move(e.clientX);});
+  window.addEventListener('keydown',function(e){if(state==='playing'){if(e.key==='ArrowLeft')px=Math.max(R*0.6,px-32);if(e.key==='ArrowRight')px=Math.min(W-R*0.6,px+32);}});
+  renderLB();loop();
+})();
+</script>
+</body>
+</html>
